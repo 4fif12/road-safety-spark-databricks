@@ -39,7 +39,7 @@ I used Databricks Free Edition (serverless compute, Spark 4).
    CREATE VOLUME IF NOT EXISTS b142.project.datasets;
    ```
 3. Catalog > b142 > project > datasets, make a folder `raw` and upload the 16 files from `data/raw` into it.
-4. Import the three files from `notebooks/` into your workspace (Workspace > Import) and run them in order:
+4. Import `B142- Project.dbc` into your workspace (Workspace > Import). It has all three notebooks, with the outputs from my last run already saved in them. The same notebooks are in `notebooks/` as .py files so they can be read on GitHub. Run them in order:
 
 | Notebook | What it does | Output |
 |---|---|---|
@@ -52,7 +52,8 @@ If you use a different catalog or volume, change `base` at the top of each noteb
 ## Folder layout
 
 ```
-notebooks/          the three Databricks notebooks (source format, they open as notebooks when imported)
+B142- Project.dbc   Databricks archive of the three notebooks, with outputs
+notebooks/          the three Databricks notebooks as .py source files (same code as the .dbc)
 report/figures/     the charts made by 03_analysis
 download_data.py    downloads the raw files
 ```
