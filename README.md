@@ -43,9 +43,9 @@ I used Databricks Free Edition (serverless compute, Spark 4).
 
 | Notebook | What it does | Output |
 |---|---|---|
-| `01_load_raw_data` | reads the 15 csv.gz files with wildcards and the nested JSON, adds the source file name | bronze parquet |
-| `02_clean_and_integrate` | -1 / 99 codes to null, labels for codes, bank holiday join, vehicles and casualties joined to their collision | silver parquet, partitioned by year |
-| `03_analysis` | Spark SQL questions, rolling average trend, charts | 7 gold tables in `b142.project`, charts in `datasets/charts` |
+| `01_load_raw_data` | reads the 15 csv.gz files with wildcards and the nested bank holiday JSON | bronze parquet |
+| `02_clean_and_integrate` | -1 / 99 codes to null, labels for codes, bank holiday join, vehicles and casualties joined to their collision | silver parquet |
+| `03_analysis` | Spark SQL questions, `CREATE OR REPLACE TABLE` for the answers, charts | 7 gold tables in `b142.project`, charts in `datasets/charts` |
 
 If you use a different catalog or volume, change `base` at the top of each notebook.
 

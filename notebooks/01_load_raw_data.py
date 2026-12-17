@@ -11,7 +11,7 @@
 
 # COMMAND ----------
 
-from pyspark.sql import functions as F
+from pyspark.sql.functions import col, explode, lit, to_date
 import time
 
 base = "/Volumes/b142/project/datasets"
@@ -23,29 +23,33 @@ display(dbutils.fs.ls(raw))
 
 # MAGIC %md
 # MAGIC ### Collisions, vehicles and casualties
-# MAGIC There is one file per year for each table (5 years x 3 tables = 15 files). A wildcard path reads all 5 years of a table in one go,
-# MAGIC and Spark can read .gz files directly. I also keep the file name each row came from, which is useful for checking the load.
+# MAGIC There is one file per year for each table (5 years x 3 tables = 15 files). Like the `*.json` example in the labs, a wildcard path
+# MAGIC reads all 5 years of a table in one go, and Spark can read the .gz files directly.
 
 # COMMAND ----------
 
-def read_table(name):
-    df = spark.read.format("csv") \
-        .option("header", "true") \
-        .option("inferSchema", "true") \
-        .load(f"{raw}/{name}-*.csv.gz")
-    return df.withColumn("source_file", F.col("_metadata.file_name")) \
-             .withColumn("loaded_at", F.current_timestamp())
+collisions_raw = spark.read.format("csv") \
+    .option("header", "true") \
+    .option("inferSchema", "true") \
+    .load(raw + "/collision-*.csv.gz")
 
-collisions_raw = read_table("collision")
-vehicles_raw = read_table("vehicle")
-casualties_raw = read_table("casualty")
+vehicles_raw = spark.read.format("csv") \
+    .option("header", "true") \
+    .option("inferSchema", "true") \
+    .load(raw + "/vehicle-*.csv.gz")
 
-for name, df in [("collisions", collisions_raw), ("vehicles", vehicles_raw), ("casualties", casualties_raw)]:
-    print(name, "- rows:", df.count(), "columns:", len(df.columns))
+casualties_raw = spark.read.format("csv") \
+    .option("header", "true") \
+    .option("inferSchema", "true") \
+    .load(raw + "/casualty-*.csv.gz")
+
+print("collisions:", collisions_raw.count(), "rows,", len(collisions_raw.columns), "columns")
+print("vehicles:", vehicles_raw.count(), "rows,", len(vehicles_raw.columns), "columns")
+print("casualties:", casualties_raw.count(), "rows,", len(casualties_raw.columns), "columns")
 
 # COMMAND ----------
 
-display(collisions_raw.groupBy("source_file").count().orderBy("source_file"))
+display(collisions_raw.groupBy("collision_year").count().orderBy("collision_year"))
 
 # COMMAND ----------
 
@@ -60,23 +64,33 @@ collisions_raw.printSchema()
 
 # COMMAND ----------
 
-bh_raw = spark.read.option("multiLine", "true").json(f"{raw}/bank-holidays.json")
+bh_raw = spark.read.format("json") \
+    .option("multiLine", "true") \
+    .load(raw + "/bank-holidays.json")
+
 bh_raw.printSchema()
 
 # COMMAND ----------
 
-bank_holidays = None
-for country in bh_raw.columns:
-    part = bh_raw.select(F.lit(country).alias("division"),
-                         F.explode(F.col(f"`{country}`.events")).alias("event"))
-    bank_holidays = part if bank_holidays is None else bank_holidays.unionByName(part)
+# MAGIC %md
+# MAGIC `explode` turns each list of events into one row per bank holiday (same as the word count example in Mod 01).
+# MAGIC England and Wales share one list and Scotland has its own. Northern Ireland isn't needed because the road data only covers Great Britain.
+# MAGIC The two lists have the same columns, so `unionByName` stacks them. `england-and-wales` has dashes in it, so it needs backticks.
 
-bank_holidays = bank_holidays.select(
+# COMMAND ----------
+
+england_wales = bh_raw.select(explode(col("`england-and-wales`.events")).alias("event")) \
+    .withColumn("division", lit("england-and-wales"))
+
+scotland = bh_raw.select(explode(col("scotland.events")).alias("event")) \
+    .withColumn("division", lit("scotland"))
+
+bank_holidays = england_wales.unionByName(scotland).select(
     "division",
-    F.to_date("event.date").alias("date"),
-    F.col("event.title").alias("holiday"))
+    to_date(col("event.date")).alias("date"),
+    col("event.title").alias("holiday"))
 
-print("Bank holidays:", bank_holidays.count())
+print("bank holidays:", bank_holidays.count())
 display(bank_holidays.orderBy("date"))
 
 # COMMAND ----------
@@ -87,31 +101,29 @@ display(bank_holidays.orderBy("date"))
 # COMMAND ----------
 
 start = time.time()
-collisions_raw.write.mode("overwrite").parquet(f"{base}/bronze/collisions")
-vehicles_raw.write.mode("overwrite").parquet(f"{base}/bronze/vehicles")
-casualties_raw.write.mode("overwrite").parquet(f"{base}/bronze/casualties")
-bank_holidays.write.mode("overwrite").parquet(f"{base}/bronze/bank_holidays")
+collisions_raw.write.mode("overwrite").parquet(base + "/bronze/collisions")
+vehicles_raw.write.mode("overwrite").parquet(base + "/bronze/vehicles")
+casualties_raw.write.mode("overwrite").parquet(base + "/bronze/casualties")
+bank_holidays.write.mode("overwrite").parquet(base + "/bronze/bank_holidays")
 print("bronze saved in", round(time.time() - start, 1), "seconds")
 
 # COMMAND ----------
 
 # MAGIC %md
 # MAGIC ### Quick check: csv vs parquet
-# MAGIC Same query on both formats (count collisions per year) and the size of the files.
+# MAGIC The same query (collisions per year) on both formats, and how big the files are.
 
 # COMMAND ----------
 
-def size_mb(path, starts_with=""):
-    return round(sum(f.size for f in dbutils.fs.ls(path) if f.name.startswith(starts_with)) / 1024 / 1024, 1)
-
-t = time.time()
-spark.read.format("csv").option("header", "true").load(f"{raw}/collision-*.csv.gz") \
+start = time.time()
+spark.read.format("csv").option("header", "true").load(raw + "/collision-*.csv.gz") \
     .groupBy("collision_year").count().collect()
-csv_time = time.time() - t
+print("csv:", round(time.time() - start, 2), "seconds")
 
-t = time.time()
-spark.read.parquet(f"{base}/bronze/collisions").groupBy("collision_year").count().collect()
-parquet_time = time.time() - t
+start = time.time()
+spark.read.parquet(base + "/bronze/collisions").groupBy("collision_year").count().collect()
+print("parquet:", round(time.time() - start, 2), "seconds")
 
-print("csv.gz :", round(csv_time, 2), "s,", size_mb(raw, "collision"), "MB")
-print("parquet:", round(parquet_time, 2), "s,", size_mb(f"{base}/bronze/collisions"), "MB")
+csv_mb = sum(f.size for f in dbutils.fs.ls(raw) if f.name.startswith("collision")) / 1024 / 1024
+parquet_mb = sum(f.size for f in dbutils.fs.ls(base + "/bronze/collisions")) / 1024 / 1024
+print("csv.gz:", round(csv_mb, 1), "MB  parquet:", round(parquet_mb, 1), "MB")
