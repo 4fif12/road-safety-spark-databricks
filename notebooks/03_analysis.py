@@ -8,6 +8,16 @@
 # MAGIC 3. Which roads and conditions make a crash more likely to be fatal?
 # MAGIC 4. Who gets hurt worst (which road users), and what about young drivers?
 # MAGIC 5. Are bank holidays more dangerous than normal days?
+# MAGIC 6. Which months have the most crashes?
+# MAGIC 7. Which day of the week is the worst?
+# MAGIC 8. Are wet or icy roads worse?
+# MAGIC 9. Which types of road are the most dangerous?
+# MAGIC 10. Are crashes with one vehicle worse than crashes between vehicles?
+# MAGIC 11. Do older cars end up in worse crashes?
+# MAGIC 12. Are e-scooter casualties going up?
+# MAGIC 13. Do male and female drivers crash differently?
+# MAGIC 14. Which ages get hurt worst?
+# MAGIC 15. Is Scotland different from England and Wales?
 # MAGIC
 # MAGIC KSI = killed or seriously injured, the measure the DfT uses itself. The answers are saved as tables in `b142.project`
 # MAGIC with `CREATE OR REPLACE TABLE`, like in the week 6 lab.
@@ -314,7 +324,7 @@ spark.sql("""
 # COMMAND ----------
 
 # MAGIC %md
-# MAGIC ### 6. Collisions over time
+# MAGIC ### 6. Months
 
 # COMMAND ----------
 
@@ -349,6 +359,295 @@ plt.show()
 # MAGIC The start of 2021 is much lower because of the third national lockdown, which lasted until March 2021. After that the lowest month
 # MAGIC every year is February, but February is also the shortest month, so the table divides by the number of days. Per day, November has the most
 # MAGIC collisions (about 312), right after the clocks go back and the evening rush hour is in the dark. January and February are still the quietest (about 250 to 257 a day).
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### 7. Day of the week
+# MAGIC `day_of_week` goes from 1 = Sunday to 7 = Saturday.
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC CREATE OR REPLACE TABLE b142.project.risk_by_weekday AS
+# MAGIC SELECT day_of_week,
+# MAGIC        COUNT(*) AS collisions,
+# MAGIC        ROUND(1000 * AVG(fatal), 1) AS fatal_per_1000,
+# MAGIC        ROUND(100 * AVG(ksi), 1) AS ksi_pct
+# MAGIC FROM collisions
+# MAGIC GROUP BY day_of_week
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT * FROM b142.project.risk_by_weekday ORDER BY day_of_week
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC Friday has the most crashes (85,311) and Sunday the fewest (57,781), but Sunday crashes are the worst: 19.5 fatal per 1,000 and 27.1% KSI,
+# MAGIC against 12.5 and 22.9% on a Tuesday. Saturday is second worst. Probably the same thing as in question 2, less traffic and faster driving at the weekend.
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### 8. Road surface
+# MAGIC The surface codes come from the DfT data guide (1 dry, 2 wet, 3 snow, 4 frost or ice, 5 flood).
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC CREATE OR REPLACE TABLE b142.project.risk_by_road_surface AS
+# MAGIC SELECT CASE road_surface_conditions
+# MAGIC             WHEN 1 THEN 'Dry'
+# MAGIC             WHEN 2 THEN 'Wet or damp'
+# MAGIC             WHEN 3 THEN 'Snow'
+# MAGIC             WHEN 4 THEN 'Frost or ice'
+# MAGIC             WHEN 5 THEN 'Flood'
+# MAGIC             ELSE 'Other or unknown' END AS surface,
+# MAGIC        COUNT(*) AS collisions,
+# MAGIC        ROUND(1000 * AVG(fatal), 1) AS fatal_per_1000,
+# MAGIC        ROUND(100 * AVG(ksi), 1) AS ksi_pct
+# MAGIC FROM collisions
+# MAGIC WHERE road_surface_conditions IS NOT NULL
+# MAGIC GROUP BY 1
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT * FROM b142.project.risk_by_road_surface ORDER BY collisions DESC
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC Most crashes are on dry roads (374,268). Wet roads are a bit worse (17.5 fatal per 1,000 against 14.2 on dry). Ice and snow are actually less deadly
+# MAGIC than dry roads (11.8 and 11.1), probably because people drive slowly on them, which fits the rain result in question 3. Flooded roads look worst (27.9) but that's only 788 crashes.
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### 9. Type of road
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC CREATE OR REPLACE TABLE b142.project.risk_by_road_type AS
+# MAGIC SELECT CASE road_type
+# MAGIC             WHEN 1 THEN 'Roundabout'
+# MAGIC             WHEN 2 THEN 'One way street'
+# MAGIC             WHEN 3 THEN 'Dual carriageway'
+# MAGIC             WHEN 6 THEN 'Single carriageway'
+# MAGIC             WHEN 7 THEN 'Slip road'
+# MAGIC             ELSE 'Other or unknown' END AS road,
+# MAGIC        COUNT(*) AS collisions,
+# MAGIC        ROUND(1000 * AVG(fatal), 1) AS fatal_per_1000,
+# MAGIC        ROUND(100 * AVG(ksi), 1) AS ksi_pct
+# MAGIC FROM collisions
+# MAGIC WHERE road_type IS NOT NULL
+# MAGIC GROUP BY 1
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT * FROM b142.project.risk_by_road_type ORDER BY fatal_per_1000 DESC
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC Dual carriageways have the highest fatal rate (20.3 per 1,000) because of the speed. Single carriageways have by far the most crashes (373,065) and the
+# MAGIC highest KSI share (25.9%). Roundabouts are the safest (5.1 per 1,000), since everyone slows down for them.
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### 10. One vehicle or more?
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC CREATE OR REPLACE TABLE b142.project.risk_by_vehicle_count AS
+# MAGIC SELECT CASE WHEN number_of_vehicles = 1 THEN '1 vehicle'
+# MAGIC             WHEN number_of_vehicles = 2 THEN '2 vehicles'
+# MAGIC             ELSE '3 or more' END AS vehicles_involved,
+# MAGIC        COUNT(*) AS collisions,
+# MAGIC        ROUND(1000 * AVG(fatal), 1) AS fatal_per_1000,
+# MAGIC        ROUND(100 * AVG(ksi), 1) AS ksi_pct
+# MAGIC FROM collisions
+# MAGIC GROUP BY 1
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT * FROM b142.project.risk_by_vehicle_count ORDER BY vehicles_involved
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC A pedestrian doesn't count as a vehicle in STATS19, so "1 vehicle" also includes a car hitting someone on foot. These crashes are a lot worse: 31.9% KSI
+# MAGIC and 22.4 fatal per 1,000, against 20.4% and 9.6 for two vehicles. Crashes with 3 or more vehicles have the highest fatal rate (24.9).
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### 11. Age of the car
+# MAGIC Only cars, and only the ones where `age_of_vehicle` is filled in.
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC CREATE OR REPLACE TABLE b142.project.risk_by_car_age AS
+# MAGIC SELECT CASE WHEN age_of_vehicle <= 2 THEN '0-2'
+# MAGIC             WHEN age_of_vehicle <= 5 THEN '3-5'
+# MAGIC             WHEN age_of_vehicle <= 10 THEN '6-10'
+# MAGIC             WHEN age_of_vehicle <= 15 THEN '11-15'
+# MAGIC             ELSE '16+' END AS car_age,
+# MAGIC        MIN(age_of_vehicle) AS from_age,
+# MAGIC        COUNT(*) AS cars_in_collisions,
+# MAGIC        ROUND(100 * AVG(ksi), 1) AS ksi_pct
+# MAGIC FROM vehicles
+# MAGIC WHERE vehicle_group = 'Car' AND age_of_vehicle IS NOT NULL
+# MAGIC GROUP BY 1
+
+# COMMAND ----------
+
+car_age = spark.sql("SELECT * FROM b142.project.risk_by_car_age ORDER BY from_age")
+display(car_age)
+
+pdf = car_age.toPandas()
+plt.figure(figsize=(7, 4))
+plt.bar(pdf["car_age"], pdf["ksi_pct"], color="#c0392b")
+plt.title("Collisions involving cars of each age")
+plt.xlabel("age of the car (years)")
+plt.ylabel("% fatal or serious (KSI)")
+plt.tight_layout()
+plt.savefig(charts + "/8_car_age.png", dpi=150)
+plt.show()
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC The age of the car hardly matters. Cars up to 15 years old are all between 21.1% and 21.7% KSI, and only cars over 16 go up a bit (22.6%).
+# MAGIC For an insurer the driver and the road say a lot more than the car.
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### 12. E-scooters over the years
+# MAGIC E-scooter riders are their own road user group in the casualties table (vehicle type 33).
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC CREATE OR REPLACE TABLE b142.project.escooter_casualties AS
+# MAGIC SELECT collision_year AS year,
+# MAGIC        COUNT(*) AS casualties,
+# MAGIC        SUM(killed) AS killed,
+# MAGIC        ROUND(100 * AVG(casualty_ksi), 1) AS ksi_pct
+# MAGIC FROM casualties
+# MAGIC WHERE road_user = 'E-scooter / other PPT'
+# MAGIC GROUP BY collision_year
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT * FROM b142.project.escooter_casualties ORDER BY year
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC The number of hurt e-scooter riders stays at about 1,100 to 1,230 a year, but the share killed or seriously injured goes from 28.4% in 2021 to 36.0% in 2025.
+# MAGIC Part of that could be the reporting change from question 1. 42 riders were killed in the five years.
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### 13. Male and female drivers
+# MAGIC Car, van and taxi drivers only, like for the ages in question 4.
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC CREATE OR REPLACE TABLE b142.project.drivers_by_sex AS
+# MAGIC SELECT CASE sex_of_driver WHEN 1 THEN 'Male' WHEN 2 THEN 'Female' ELSE 'Not known' END AS driver_sex,
+# MAGIC        COUNT(*) AS drivers_in_collisions,
+# MAGIC        ROUND(100 * AVG(night), 1) AS night_pct,
+# MAGIC        ROUND(100 * AVG(ksi), 1) AS ksi_pct
+# MAGIC FROM vehicles
+# MAGIC WHERE vehicle_group IN ('Car', 'Van', 'Taxi')
+# MAGIC GROUP BY 1
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT * FROM b142.project.drivers_by_sex ORDER BY drivers_in_collisions DESC
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC Male drivers are in 394,310 of these collisions and female drivers in 213,416, so almost twice as many. Men also crash at night twice as often
+# MAGIC (11.1% against 5.4%) and have a slightly higher KSI share (23.3% against 20.0%). UK insurers aren't allowed to price by gender, so this is more useful for safety campaigns.
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### 14. Age of the people hurt
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC CREATE OR REPLACE TABLE b142.project.casualties_by_age AS
+# MAGIC SELECT CASE WHEN age_of_casualty < 16 THEN '0-15'
+# MAGIC             WHEN age_of_casualty < 25 THEN '16-24'
+# MAGIC             WHEN age_of_casualty < 40 THEN '25-39'
+# MAGIC             WHEN age_of_casualty < 60 THEN '40-59'
+# MAGIC             WHEN age_of_casualty < 75 THEN '60-74'
+# MAGIC             ELSE '75+' END AS age_group,
+# MAGIC        MIN(age_of_casualty) AS from_age,
+# MAGIC        COUNT(*) AS casualties,
+# MAGIC        SUM(killed) AS killed,
+# MAGIC        ROUND(100 * AVG(casualty_ksi), 1) AS ksi_pct
+# MAGIC FROM casualties
+# MAGIC WHERE age_of_casualty IS NOT NULL
+# MAGIC GROUP BY 1
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT * FROM b142.project.casualties_by_age ORDER BY from_age
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC People over 75 get hurt worst: a third of them (33.4%) are killed or seriously injured, and 1,356 were killed. That's about the same as the 16-24 group (1,346),
+# MAGIC which has almost four times as many casualties. 25-39 year olds have the lowest share (18.2%).
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ### 15. Scotland compared with England and Wales
+# MAGIC `division` is the column I made for the bank holiday join, so I can reuse it here.
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC CREATE OR REPLACE TABLE b142.project.scotland_vs_england_wales AS
+# MAGIC SELECT division,
+# MAGIC        COUNT(*) AS collisions,
+# MAGIC        ROUND(1000 * AVG(fatal), 1) AS fatal_per_1000,
+# MAGIC        ROUND(100 * AVG(ksi), 1) AS ksi_pct
+# MAGIC FROM collisions
+# MAGIC GROUP BY division
+
+# COMMAND ----------
+
+# MAGIC %sql
+# MAGIC SELECT * FROM b142.project.scotland_vs_england_wales ORDER BY division
+
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC Scotland's crashes look much worse: 42.5% KSI and 34.9 fatal per 1,000, against 23.4% and 13.9 in England and Wales. But Scotland only has 20,530 crashes
+# MAGIC in the data (4%). My guess is more rural roads and fewer slight crashes being reported there, but I didn't check either, so I wouldn't trust this comparison much.
 
 # COMMAND ----------
 

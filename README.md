@@ -9,6 +9,13 @@ cleans it, saves it as Parquet and then answers a few questions with Spark SQL:
 - which roads and conditions make a crash more likely to be fatal?
 - which road users get hurt worst, and how do young drivers compare?
 - are bank holidays more dangerous than normal days?
+- which months and which days of the week are worst?
+- are wet or icy roads worse, and which types of road are the most dangerous?
+- are crashes with one vehicle worse than crashes between vehicles?
+- do older cars end up in worse crashes?
+- are e-scooter casualties going up?
+- do male and female drivers crash differently, and which ages get hurt worst?
+- is Scotland different from England and Wales?
 
 The report (PDF) and the video demo link are submitted on Canvas.
 
@@ -45,7 +52,7 @@ I used Databricks Free Edition (serverless compute, Spark 4).
 |---|---|---|
 | `01_load_raw_data` | reads the 15 csv.gz files with wildcards and the nested bank holiday JSON | bronze parquet |
 | `02_clean_and_integrate` | -1 / 99 codes to null, labels for codes, bank holiday join, vehicles and casualties joined to their collision | silver parquet |
-| `03_analysis` | Spark SQL questions, `CREATE OR REPLACE TABLE` for the answers, charts | 7 gold tables in `b142.project`, charts in `datasets/charts` |
+| `03_analysis` | Spark SQL questions, `CREATE OR REPLACE TABLE` for the answers, charts | 16 gold tables in `b142.project`, charts in `datasets/charts` |
 
 If you use a different catalog or volume, change `base` at the top of each notebook.
 
@@ -67,6 +74,8 @@ download_data.py    downloads the raw files
 - 34% of injured motorcyclists and 31% of injured pedestrians are killed or seriously injured, against 15% of people in cars.
 - 20% of crashes with a 16-20 year old driver are between 22:00 and 05:00, against 2% for drivers over 75.
 - Bank holidays have fewer crashes per day than normal weekdays (187 vs 287), but they are as severe as weekend crashes.
+- Sunday has the fewest crashes but the worst ones (19.5 fatal per 1,000 against 12.5 on a Tuesday).
+- Single-vehicle crashes are a lot worse than two-vehicle ones (31.9% vs 20.4% KSI), and the age of the car hardly matters.
 
 ## Limitations
 
